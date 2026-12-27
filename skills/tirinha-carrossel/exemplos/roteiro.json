@@ -1,0 +1,13 @@
+{
+ "nome": "exemplo",
+ "saida": "pub",
+ "faixa": "patas",
+ "slides": [
+  {"arte": "capa.jpg", "capa": {"linhas": ["Eu ia desistir", "da horta.", "Até ver isto."], "sub": "História fictícia de exemplo", "chamada": "o que era?"}},
+  {"arte": "cena2.jpg", "caixas": [
+    {"tipo": "narr", "x": 50, "y": 45, "t": "Por três semanas, nada brotou.", "larg": 880},
+    {"tipo": "pensa", "x": 70, "y": 210, "t": "Será que errei tudo?", "larg": 420, "cauda": [400, 560]}]},
+  {"arte": "cena3.jpg", "caixas": [
+    {"tipo": "fala", "x": 180, "y": 190, "t": "Olha ali, um broto!", "larg": 520, "cauda": [450, 560], "tam": 40}]}
+ ]
+}
