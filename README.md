@@ -9,7 +9,17 @@ Skills para Claude Code e um motor de animação 3D feita em código.
 | `skills/openverse-sons` | Busca sons e músicas livres pela API do Openverse |
 | `skills/tirinha-carrossel` | Monta história em quadrinhos em carrossel |
 | `skills/prompts-video-codigo` | Prompts de vídeos em código, de yihui-dev/awesome-opus5-5-videos (MIT), com crédito aos autores |
+| `skills/video-use` | Edita vídeo por conversa. Base: github.com/browser-use/video-use (MIT) |
+| `skills/after-movie-evento` | After movie de evento no tempo da música |
+| `skills/video-obra-ia` | Vídeo de obra com IA de vídeo |
+| `skills/video-animado-3d` | Instruções para animação 3D em código |
+| `skills/earshot` | Análise de áudio. Instala a ferramenta de github.com/Leonxlnx/earshot |
+| `skills/real-sound` | Trilha com gravações licenciadas, do mesmo projeto earshot |
+| `pipeline-edicao-falada` | Edição de vídeo gravado: cortes, legenda, cards e trilha |
 | `motor-3d` | Render 3D quadro a quadro (Three.js), com um exemplo |
+
+## Créditos
+Skills reunidas a partir de fontes públicas. Os direitos são dos respectivos autores; `after-movie-evento`, `video-obra-ia`, `video-animado-3d` e o padrão de anúncio falado são da Nextgo. Quem for autor e quiser a retirada, abra uma issue.
 
 ## Efeitos, transições, overlays e trilhas
 Pasta no Google Drive: https://drive.google.com/drive/folders/1HfXhfv3HOXy1RC973yoVpmm5DS-Qr4aF
