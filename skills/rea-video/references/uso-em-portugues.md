@@ -33,3 +33,10 @@ rea-video summary out/ref/breakdown.json
 - Sem olhar os quadros, não afirmar se é filmado ou IA: seguir o passo de revisão visual do SKILL.md (`rea-video review` / `apply-review`).
 - Serve para aprender estrutura e técnica. Não reaproveitar imagem, música, personagem ou rosto de outra pessoa.
 - Geração de vídeo pela skill (`remake-run`) é paga: só com confirmação.
+
+## Teste em português (28/12/2026)
+Vídeo vertical de 76 s gravado com celular, com legendas e cartões, sem `--vlm`:
+- A análise automática disse "vídeo de IA" (58%) e inclinou para voz sintética. Era gravação real: **não entregar o veredito sem a revisão visual** (`review` / `apply-review` corrigiu para filmagem).
+- A voz ela não confirma: tratar "TTS" como dúvida e conferir de ouvido.
+- Legenda palavra por palavra vira muitos rótulos soltos no relatório; usar a nossa transcrição para o texto.
+- A primeira execução levou cerca de 9 min em CPU, baixando os modelos.
