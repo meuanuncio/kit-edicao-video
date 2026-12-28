@@ -13,6 +13,7 @@ Skills para Claude Code e um motor de animação 3D feita em código.
 | `skills/after-movie-evento` | After movie de evento no tempo da música |
 | `skills/video-obra-ia` | Vídeo de obra com IA de vídeo |
 | `skills/video-animado-3d` | Instruções para animação 3D em código |
+| `skills/rea-video` | Mostra como um vídeo de referência foi feito e como fazer um parecido. Base: github.com/JuneYaooo/rea-video (Apache-2.0), com nota de uso em português |
 | `skills/earshot` | Análise de áudio. Instala a ferramenta de github.com/Leonxlnx/earshot |
 | `skills/real-sound` | Trilha com gravações licenciadas, do mesmo projeto earshot |
 | `pipeline-edicao-falada` | Edição de vídeo gravado: cortes, legenda, cards e trilha |
