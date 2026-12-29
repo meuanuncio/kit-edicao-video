@@ -5,6 +5,7 @@ Skills para Claude Code e um motor de animação 3D feita em código.
 ## Conteúdo
 | Pasta | O que faz |
 |---|---|
+| `skills/react-tela-dividida` | React em tela dividida com degradê e legenda na emenda, sincronizado pelo áudio |
 | `skills/sfx-kit` | Acha o efeito sonoro certo e calcula o ponto de entrada |
 | `skills/openverse-sons` | Busca sons e músicas livres pela API do Openverse |
 | `skills/tirinha-carrossel` | Monta história em quadrinhos em carrossel |
