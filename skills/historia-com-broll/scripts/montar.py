@@ -13,9 +13,12 @@ P = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(P)
 V = sys.argv[2]
 EDL = P.VERSOES[V]
 W, H, FPS = 1080, 1920, 30
-FONTES = getattr(P, "PASTA_FONTES", "C:/Windows/Fonts")
-FONTE_TITULO = getattr(P, "FONTE_TITULO", "ariblk.ttf")
-FONTE_TEXTO = getattr(P, "FONTE_TEXTO", "arialbd.ttf")
+def _cfg(nome, padrao):
+    return getattr(P, nome, None) or os.environ.get(nome) or padrao
+FONTES = _cfg("PASTA_FONTES", "C:/Windows/Fonts")
+FONTE_TITULO = _cfg("FONTE_TITULO", "ariblk.ttf")
+FONTE_TEXTO = _cfg("FONTE_TEXTO", "arialbd.ttf")
+THREADS = os.environ.get("EDICAO_THREADS", "0")   # 0 = o ffmpeg decide
 OUT = f"edit/{V}"
 os.makedirs(OUT, exist_ok=True)
 
@@ -41,6 +44,36 @@ def vale(n, t, ini, fim):
     e = [np.sqrt(np.mean(a[int(x * sr):int((x + .03) * sr)] ** 2)) for x in ts]
     return float(ts[int(np.argmin(e))]) + .015
 
+PAUSA_MAX, ANTES, DEPOIS = 0.22, 0.05, 0.09   # s: maior silencio tolerado e folgas
+J = 6                                             # quadros em que a fala seguinte entra antes da imagem
+PRESERVAR_INICIO = set()      # {(arquivo, inicio_no_EDL)} quando o corte comer a primeira silaba
+
+def sem_pausas(n, a, b):
+    """sub-trechos de [a, b] sem os silencios maiores que PAUSA_MAX"""
+    x = audio(n); sr = 16000; passo = 160
+    ini, fim = int(a * sr), min(int(b * sr), len(x) - passo)
+    rms = np.array([np.sqrt(np.mean(x[k:k + passo] ** 2)) for k in range(ini, fim, passo)])
+    piso, fala = np.percentile(rms, 8), np.percentile(rms, 85)
+    voz = rms > max(piso * 2.2, fala * 0.13)
+    ilhas, k = [], 0
+    while k < len(voz):
+        if voz[k]:
+            j = k
+            while j < len(voz) and voz[j]:
+                j += 1
+            if j - k >= 4:                        # estalo curto nao conta como fala
+                ilhas.append([a + k * .01, a + j * .01])
+            k = j
+        else:
+            k += 1
+    juntas = []
+    for i, f in ilhas:
+        if juntas and i - juntas[-1][1] <= PAUSA_MAX:
+            juntas[-1][1] = f
+        else:
+            juntas.append([i, f])
+    return [(max(a, i - ANTES), min(b, f + DEPOIS)) for i, f in juntas] or [(a, b)]
+
 def norm(s):
     s = unicodedata.normalize("NFD", s.lower())
     return re.sub(r"[^a-z0-9]", "", "".join(c for c in s if unicodedata.category(c) != "Mn"))
@@ -51,10 +84,24 @@ def palavras(n):
 
 segs, words = [], []
 t_out = 0.0
+PRESERVAR_INICIO = getattr(P, "PRESERVAR_INICIO", PRESERVAR_INICIO)
 for n, a, b, texto in EDL:
     a2 = max(0, vale(n, a, .14, .02)); b2 = vale(n, b, .02, .16)
-    nf = max(2, round((b2 - a2) * FPS)); dur = nf / FPS
-    segs.append(dict(n=n, a=a2, dur=dur, nf=nf, t=t_out, texto=texto))
+    partes = []
+    pedacos = sem_pausas(n, a2, b2)
+    if (n, a) in PRESERVAR_INICIO:                # primeira silaba fraca: nao apertar o comeco
+        pedacos[0] = (a2, pedacos[0][1])
+    for pa, pb in pedacos:
+        nf = max(2, round((pb - pa) * FPS))
+        partes.append(dict(n=n, a=pa, dur=nf / FPS, nf=nf, t=t_out, texto=texto))
+        t_out += nf / FPS
+    def saida(x, partes=partes):
+        """instante do bruto -> instante no video final"""
+        for q_ in partes:
+            if x < q_["a"] + q_["dur"]:
+                return q_["t"] + max(x - q_["a"], 0)
+        return partes[-1]["t"] + partes[-1]["dur"]
+    primeiro = len(segs); segs.extend(partes)
     ref = [w for w in palavras(n) if a - .25 <= (w["s"] + w["e"]) / 2 <= b + .25]
     meu = texto.split()
     sm = difflib.SequenceMatcher(None, [norm(w["w"]) for w in ref], [norm(x) for x in meu], autojunk=False)
@@ -81,11 +128,16 @@ for n, a, b, texto in EDL:
         else:
             i += 1
     for x, (s, e) in zip(meu, tempos):
-        s = min(max(s - a2, 0), dur - .08); e = min(max(e - a2, s + .08), dur)
-        words.append(dict(w=x, s=t_out + s, e=t_out + e, seg=len(segs) - 1))
-    t_out += dur
+        ws = saida(s); we = max(saida(e), ws + .08)
+        dono = max(k for k in range(primeiro, len(segs)) if segs[k]["t"] <= ws + .001)
+        words.append(dict(w=x, s=ws, e=min(we, t_out), seg=dono))
 TOTAL = t_out
 NF = sum(s["nf"] for s in segs)
+lado, desde = 0, 0.0
+for q_ in segs:
+    if q_["t"] - desde >= 1.5:
+        lado, desde = 1 - lado, q_["t"]
+    q_["lado"] = lado
 
 def quando(frase, apos=0.0):
     """(inicio, fim) da primeira ocorrencia da frase na linha do tempo final"""
@@ -251,20 +303,28 @@ def enquadra(i):
     est = [e for e in estados if e[0] <= s["a"] + .5][-1]
     _, z, topo, cx = est[:4]
     if len(est) < 5 or est[4]:
-        z *= 1.0 if i % 2 == 0 else 1.12   # zoom alternado disfarca o corte
+        z *= 1.0 if s["lado"] == 0 else 1.12   # zoom alternado disfarca o corte
     cw, chh = int(W / z) // 2 * 2, int(H / z) // 2 * 2
     x = int(min(max(cx - cw / 2, 0), W - cw))
     y = int(min(max(topo - topo / z, 0), H - chh))
     return cw, chh, x, y, topo
 
+def atrasos(i):
+    """(quadros de atraso na entrada da imagem, quadros que a imagem avanca alem do audio)"""
+    entra = min(J, segs[i]["nf"] - 2) if i else 0
+    sai = min(J, segs[i + 1]["nf"] - 2) if i + 1 < len(segs) else 0
+    return entra, sai
+
 def frames_pessoa(i):
     s = segs[i]
+    entra, sai = atrasos(i)
+    total = s["nf"] - entra + sai
     cw, chh, x, y, _ = enquadra(i)
     vf = f"fps={FPS},tpad=stop_mode=clone:stop_duration=1,crop={cw}:{chh}:{x}:{y},scale={W}:{H}:flags=lanczos,eq=contrast=1.05:saturation=1.06"
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{s['a']:.3f}", "-i", f"raw/{s['n']}.mp4", "-vf", vf,
-                          "-frames:v", str(s["nf"]), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{s['a'] + entra / FPS:.3f}", "-i", f"raw/{s['n']}.mp4", "-vf", vf,
+                          "-frames:v", str(total), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
     ult = None
-    for _ in range(s["nf"]):
+    for _ in range(total):
         b = p.stdout.read(W * H * 3)
         if len(b) == W * H * 3:
             ult = Image.frombuffer("RGB", (W, H), b)
@@ -333,15 +393,29 @@ if "--frames" in sys.argv:
     print("TOTAL", round(TOTAL, 1), "s;", len(segs), "cortes;", len(EV), "b-rolls")
     sys.exit()
 
-enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
-                        "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", f"{OUT}/video.mp4"],
-                       stdin=subprocess.PIPE)
+# um arquivo por trecho: se o render for interrompido, a proxima execucao continua de onde parou
+import glob, hashlib, shutil
+h = hashlib.sha1(repr([(x["n"], x["a"], x["nf"], x["texto"]) for x in segs]).encode())
+for f in [__file__, PROJ, *sorted(glob.glob("edit/*.json")), *sorted(glob.glob("edit/broll/*"))]:
+    h.update(f"{f}{os.path.getsize(f)}{os.path.getmtime(f)}".encode() if "broll" in f else open(f, "rb").read())
+SEG = f"{OUT}/seg/{h.hexdigest()[:12]}"
+os.makedirs(SEG, exist_ok=True)
 n = 0
 for i, s in enumerate(segs):
+    p = f"{SEG}/{i:03d}.mp4"
+    if os.path.exists(p):
+        n += s["nf"] - atrasos(i)[0] + atrasos(i)[1]; print("seg", i, "ja pronto", flush=True); continue
+    enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
+                            "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+                            "-threads", THREADS, p + ".tmp.mp4"], stdin=subprocess.PIPE)
     for base in frames_pessoa(i):
         enc.stdin.write(compor(base, n / FPS, i).tobytes()); n += 1
-    print("seg", i, "ok", flush=True)
-enc.stdin.close(); enc.wait()
+    enc.stdin.close()
+    if enc.wait():
+        raise SystemExit(f"ffmpeg falhou no trecho {i}")
+    os.replace(p + ".tmp.mp4", p); print("seg", i, "ok", flush=True)
+open(f"{SEG}/lista.txt", "w").write("".join(f"file '{i:03d}.mp4'\n" for i in range(len(segs))))
+run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", f"{SEG}/lista.txt", "-c", "copy", f"{OUT}/video.mp4"])
 
 # ---------------- mixagem ----------------
 TRILHA = getattr(P, "TRILHA", None)
@@ -356,7 +430,20 @@ entrada_trilha = ["-stream_loop", "-1", "-i", TRILHA] if TRILHA else []
 run(["ffmpeg", "-v", "error", "-y", "-i", f"{OUT}/video.mp4", "-i", f"{OUT}/voz.wav", *entrada_trilha,
      "-filter_complex", filtro, "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
      "-t", f"{TOTAL:.3f}", "-movflags", "+faststart", f"{OUT}/final.mp4"])
-json.dump(dict(total=TOTAL, cortes=[{k: s[k] for k in ("n", "a", "dur", "t", "texto")} for s in segs],
+def por_frase(segs):
+    """junta os sub-trechos (pausas removidas) de uma mesma frase"""
+    out = []
+    for q_ in segs:
+        if out and out[-1]["texto"] == q_["texto"] and out[-1]["n"] == q_["n"]:
+            out[-1]["dur"] += q_["dur"]; out[-1]["fim"] = q_["a"] + q_["dur"]
+        else:
+            out.append(dict(n=q_["n"], a=q_["a"], fim=q_["a"] + q_["dur"], dur=q_["dur"], t=q_["t"], texto=q_["texto"]))
+    return out
+
+json.dump(dict(total=TOTAL, cortes=por_frase(segs),
                broll=[(a, b, m, c) for a, b, m, _, c in EV], chips=[(a, b) for a, b, *_ in CH]),
           open(f"{OUT}/programacao.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+shutil.rmtree(f"{OUT}/seg", ignore_errors=True)   # intermediarios pesam: fica so o final
+for f in glob.glob(f"{OUT}/a[0-9]*.wav") + [f"{OUT}/video.mp4", f"{OUT}/voz.wav"]:
+    os.remove(f)
 print("FIM", round(TOTAL, 1))

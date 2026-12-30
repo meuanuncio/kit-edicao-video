@@ -10,7 +10,10 @@ título de abertura, números e nomes em destaque, legenda com a palavra falada 
 
 ## Requisitos
 Python com `faster-whisper`, `numpy`, `Pillow`; `ffmpeg` e `ffprobe` no PATH. Fontes: padrão Windows
-(`C:/Windows/Fonts`); em outro sistema defina `PASTA_FONTES`, `FONTE_TITULO` e `FONTE_TEXTO` no projeto.
+(`C:/Windows/Fonts`); em outro sistema defina `PASTA_FONTES`, `FONTE_TITULO` e `FONTE_TEXTO` no projeto ou no ambiente.
+`EDICAO_THREADS` limita a CPU. O render grava um arquivo por trecho e, se for interrompido, continua de onde parou.
+
+**Em VPS (Zé, Julia, sessão remota):** só renderizar na janela de horário (ver `edicao_vps/README.md` do ads-manager).
 
 ## Pastas
 ```
@@ -19,6 +22,16 @@ Python com `faster-whisper`, `numpy`, `Pillow`; `ffmpeg` e `ffprobe` no PATH. Fo
 <projeto>/edit/broll/     imagens, vídeos de apoio, mapa
 <projeto>/edit/<versao>/  final.mp4, folha.jpg, programacao.json
 ```
+
+## Regra de ritmo: sem sobra de pausa + J-cut (sempre)
+- **Nenhum silêncio acima de 0,22 s**, nem entre frases nem no meio delas. O `montar.py` mede o áudio e corta
+  (`PAUSA_MAX`, com 0,05 s antes e 0,09 s depois da fala). Não basta cortar pelas marcas da transcrição: elas
+  engolem a pausa dentro da palavra.
+- **J-cut em todas as emendas:** o áudio do trecho seguinte entra 6 quadros (0,2 s) antes da imagem (`J`), e a imagem
+  troca já sincronizada. A imagem anterior segue por esses quadros enquanto a nova fala começa.
+- O zoom só alterna depois de 1,5 s no mesmo enquadramento, para os subcortes não piscarem.
+- Depois do render, transcrever o `final.mp4`: se alguma palavra sumiu ou saiu comida, antecipar o início daquele
+  corte no EDL e incluir `(arquivo, inicio)` em `PRESERVAR_INICIO` no projeto.py (ou aumentar `ANTES`/`DEPOIS`).
 
 ## Passo a passo
 1. **Roteiro e brutos.** Ler o roteiro (e a direção de edição dele, se houver). `ffprobe` em todos os vídeos.
